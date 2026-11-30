@@ -788,6 +788,28 @@ export default class DayspannPlugin extends Plugin {
     await this.reloadTaskChuteView(record.file, trimmed);
   }
 
+  async setRecordCategory(record: DayspannRecord, category: string): Promise<void> {
+    const trimmed = category.trim();
+    if (trimmed === record.category.trim()) return;
+    await this.app.fileManager.processFrontMatter(
+      record.file,
+      (frontmatter: Record<string, unknown>) => {
+        frontmatter.category = trimmed;
+      }
+    );
+    if (trimmed) {
+      new Notice(
+        this.t("notice.categorySet", {
+          title: displayTitle(record.title),
+          category: trimmed,
+        })
+      );
+    } else {
+      new Notice(this.t("notice.categoryCleared", { title: displayTitle(record.title) }));
+    }
+    await this.refreshViewsAfterWrite(record.file.path);
+  }
+
   /** TaskChuteの画面が開いているときだけ「今日のタスクを表示」で読み直す。開いていなければ何もしない（勝手に画面を開かない）。 */
   private async reloadTaskChuteView(file: TFile, targetDate: string, scrollSlotKey?: string): Promise<void> {
     const host = this.app as unknown as TaskChuteHost;

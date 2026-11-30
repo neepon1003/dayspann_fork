@@ -78,6 +78,7 @@ export class DayspannView extends ItemView {
   private refreshVersion = 0;
   private resizeObserver: ResizeObserver | null = null;
   private readonly viewId = Math.random().toString(36).slice(2);
+  private projectCategoryChoices: string[] = [];
 
   constructor(leaf: WorkspaceLeaf, private plugin: DayspannPlugin) {
     super(leaf);
@@ -189,10 +190,16 @@ export class DayspannView extends ItemView {
       this.renderHabits(root, heading, records, today, habitLogs ?? {});
       return;
     }
+    const preferredCategories = parseProjectCategoryOrder(this.plugin.settings.projectCategoryOrder);
     const { categories: projectCategories, hasUncategorized } = collectProjectCategories(
       records,
-      parseProjectCategoryOrder(this.plugin.settings.projectCategoryOrder)
+      preferredCategories
     );
+    const categoryChoices = [...preferredCategories];
+    for (const name of projectCategories) {
+      if (!categoryChoices.includes(name)) categoryChoices.push(name);
+    }
+    this.projectCategoryChoices = categoryChoices;
     const activeProjectFilter = resolveProjectCategoryFilter(
       this.plugin.settings.projectCategoryFilter,
       projectCategories,
@@ -253,7 +260,7 @@ export class DayspannView extends ItemView {
       }
     }
     const isWorkedToday = (record: DayspannRecord): boolean => workedTodayPaths.has(record.file.path);
-    const showCategoryBadge = activeProjectFilter === PROJECT_FILTER_ALL && projectCategories.length > 0;
+    const showCategoryBadge = this.projectCategoryChoices.length > 0;
 
     // 「今日やる」見出しは出さず、期日順・期日なし・待機中（来月以降）・アーカイブで並べる。
     const groups = partitionProjectGroups(filteredRecords, today, isWorkedToday);
@@ -1245,9 +1252,10 @@ export class DayspannView extends ItemView {
       ? null
       : stalledDays(record.file.stat.mtime, new Date(), this.plugin.settings.stalledDays);
     const nextDateBadge = buildNextDateBadge(record, todayKey);
-    const categoryLabel = !record.archived && item.showCategory ? record.category.trim() : "";
+    const showCategoryButton = !record.archived && item.showCategory;
+    const categoryLabel = showCategoryButton ? record.category.trim() : "";
     const hasLineActions =
-      plan.complete || stalled !== null || nextDateBadge !== null || Boolean(categoryLabel);
+      plan.complete || stalled !== null || nextDateBadge !== null || showCategoryButton;
     if (nextAction) {
       const next = content.createDiv({ cls: "dayspann-card-next" });
       const icon = next.createSpan("dayspann-card-next-icon");
@@ -1266,10 +1274,10 @@ export class DayspannView extends ItemView {
     // 左に「分類」「次回予定日（今日やるを含む）」、右に「完了」を並べる。本文を切らない。「…」は名前の右。
     if (hasLineActions) {
       const actions = content.createDiv("dayspann-card-actions dayspann-project-line-actions dayspann-project-action-row");
-      if (categoryLabel || nextDateBadge) {
+      if (showCategoryButton || nextDateBadge) {
         const leftMeta = actions.createDiv("dayspann-project-left-meta");
-        if (categoryLabel) {
-          leftMeta.createSpan({ text: categoryLabel, cls: "dayspann-project-category" });
+        if (showCategoryButton) {
+          this.renderCategoryButton(leftMeta, record, categoryLabel);
         }
         if (nextDateBadge) {
           this.renderNextDateBadge(leftMeta, record, nextDateBadge, todayKey, locale, workedToday);
@@ -1369,6 +1377,50 @@ export class DayspannView extends ItemView {
     return completedDate
       ? this.plugin.t("view.doneOn", { date: completedDate })
       : this.plugin.t("view.done");
+  }
+
+  /** カード左下の分類ピル。押すと分類メニューからすぐ変更できる。 */
+  private renderCategoryButton(parent: HTMLElement, record: DayspannRecord, categoryLabel: string): void {
+    const text = categoryLabel || this.plugin.t("category.none");
+    const tooltip = categoryLabel
+      ? this.plugin.t("category.tooltipSet", { category: categoryLabel })
+      : this.plugin.t("category.tooltipNone");
+    const button = parent.createEl("button", {
+      text,
+      cls: `dayspann-project-category${categoryLabel ? "" : " is-empty"}`,
+      attr: { type: "button", "aria-label": tooltip },
+    });
+    setTooltip(button, tooltip);
+    button.addEventListener("keydown", (event) => event.stopPropagation());
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.openCategoryMenu(event, record);
+    });
+  }
+
+  /** 分類（category）を選ぶメニュー。設定順の候補から 1 クリックで切り替え・解除できる。 */
+  private openCategoryMenu(event: MouseEvent, record: DayspannRecord): void {
+    const current = record.category.trim();
+    const menu = new Menu();
+    for (const name of this.projectCategoryChoices) {
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(name)
+          .setIcon(current === name ? "check" : "tag")
+          .onClick(() => void this.plugin.setRecordCategory(record, name))
+      );
+    }
+    if (current) {
+      menu.addSeparator();
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("category.clear"))
+          .setIcon("x")
+          .onClick(() => void this.plugin.setRecordCategory(record, ""))
+      );
+    }
+    menu.showAtMouseEvent(event);
   }
 
   /** カード左下の「次回予定日（target_date）」ピル。押すと「今日やる」や別日への変更ができる。 */
