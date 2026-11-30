@@ -1247,7 +1247,7 @@ export class DayspannView extends ItemView {
     const nextDateBadge = buildNextDateBadge(record, todayKey);
     const categoryLabel = !record.archived && item.showCategory ? record.category.trim() : "";
     const hasLineActions =
-      plan.today !== "none" || plan.complete || stalled !== null || nextDateBadge !== null || Boolean(categoryLabel);
+      plan.complete || stalled !== null || nextDateBadge !== null || Boolean(categoryLabel);
     if (nextAction) {
       const next = content.createDiv({ cls: "dayspann-card-next" });
       const icon = next.createSpan("dayspann-card-next-icon");
@@ -1263,7 +1263,7 @@ export class DayspannView extends ItemView {
       content.createDiv({ text: excerpt, cls: "dayspann-card-excerpt" });
     }
 
-    // 左に「分類」「次回予定日」、右に「今日やる」「完了」を並べる。本文を切らない。「…」は名前の右。
+    // 左に「分類」「次回予定日（今日やるを含む）」、右に「完了」を並べる。本文を切らない。「…」は名前の右。
     if (hasLineActions) {
       const actions = content.createDiv("dayspann-card-actions dayspann-project-line-actions dayspann-project-action-row");
       if (categoryLabel || nextDateBadge) {
@@ -1272,7 +1272,7 @@ export class DayspannView extends ItemView {
           leftMeta.createSpan({ text: categoryLabel, cls: "dayspann-project-category" });
         }
         if (nextDateBadge) {
-          this.renderNextDateBadge(leftMeta, record, nextDateBadge, todayKey, locale);
+          this.renderNextDateBadge(leftMeta, record, nextDateBadge, todayKey, locale, workedToday);
         }
       }
       if (stalled !== null) {
@@ -1282,7 +1282,6 @@ export class DayspannView extends ItemView {
         setTooltip(mark, tooltip);
         mark.setAttribute("aria-label", tooltip);
       }
-      if (plan.today !== "none") this.todayButton(actions, record, plan.today === "inToday", workedToday);
       if (plan.complete) {
         this.completeButton(
           actions,
@@ -1372,17 +1371,25 @@ export class DayspannView extends ItemView {
       : this.plugin.t("view.done");
   }
 
-  /** カード左下の「次回予定日（target_date）」ピル。押すと次回予定日を変更できる。 */
+  /** カード左下の「次回予定日（target_date）」ピル。押すと「今日やる」や別日への変更ができる。 */
   private renderNextDateBadge(
     parent: HTMLElement,
     record: DayspannRecord,
     badge: NextDateBadgeModel,
     todayKey: string,
-    locale: "ja" | "en"
+    locale: "ja" | "en",
+    workedToday = false
   ): void {
     let text: string;
     let tooltip: string;
-    if (badge.kind === "future") {
+    let appearanceClass = `is-${badge.appearance}`;
+    let iconName = "calendar";
+    if (badge.kind === "today") {
+      text = this.plugin.t(workedToday ? "action.workedTodayShort" : "action.inTodayShort");
+      tooltip = this.plugin.t(workedToday ? "action.workedTodayLabel" : "action.inTodayLabel");
+      appearanceClass = workedToday ? "is-worked" : "is-today";
+      iconName = "check";
+    } else if (badge.kind === "future") {
       const shortDate = formatCompletedCardDate(badge.dateKey, todayKey, locale);
       const fullDate = formatLocalizedDate(badge.dateKey, locale);
       text = this.plugin.t("nextDate.scheduled", { date: shortDate });
@@ -1392,19 +1399,17 @@ export class DayspannView extends ItemView {
       const fullDate = formatLocalizedDate(badge.dateKey, locale);
       text = this.plugin.t("nextDate.overdue", { date: shortDate });
       tooltip = this.plugin.t("nextDate.tooltipOverdue", { date: fullDate, days: badge.days });
+      iconName = "alert-circle";
     } else {
       text = this.plugin.t("nextDate.none");
       tooltip = this.plugin.t("nextDate.tooltipNone");
     }
 
     const button = parent.createEl("button", {
-      cls: `dayspann-next-date-badge is-${badge.appearance}`,
+      cls: `dayspann-next-date-badge ${appearanceClass}`,
       attr: { type: "button", "aria-label": tooltip },
     });
-    setIcon(
-      button.createSpan("dayspann-next-date-icon"),
-      badge.kind === "past" ? "alert-circle" : "calendar"
-    );
+    setIcon(button.createSpan("dayspann-next-date-icon"), iconName);
     button.createSpan({ text, cls: "dayspann-next-date-label" });
     setTooltip(button, tooltip);
     button.addEventListener("keydown", (event) => event.stopPropagation());
@@ -1471,43 +1476,6 @@ export class DayspannView extends ItemView {
       this.plugin.t(key === "postponePick.title" ? "nextDate.pickTitle" : key, variables)
     );
     if (picked) await this.plugin.setRecordTargetDate(record, picked);
-  }
-
-  /** 「今日やる」の文字ピル。今日の一覧に入っているときは「✓ 今日」、今日 TaskChute で実行済みなら緑の「✓ 今日やった」にする。 */
-  private todayButton(
-    parent: HTMLElement,
-    record: DayspannRecord,
-    inToday: boolean,
-    workedToday = false
-  ): HTMLButtonElement {
-    const isWorked = inToday && workedToday;
-    const tooltip = this.plugin.t(
-      isWorked ? "action.workedTodayLabel" : inToday ? "action.inTodayLabel" : "action.todayLabel"
-    );
-    const cls =
-      "dayspann-today-button" +
-      (isWorked
-        ? " dayspann-today-button--worked"
-        : inToday
-          ? " dayspann-today-button--done"
-          : "");
-    const button = parent.createEl("button", {
-      cls,
-      attr: { type: "button", "aria-label": tooltip },
-    });
-    if (inToday) setIcon(button.createSpan("dayspann-today-check"), "check");
-    button.createSpan({
-      text: this.plugin.t(
-        isWorked ? "action.workedTodayShort" : inToday ? "action.inTodayShort" : "action.todayShort"
-      ),
-      cls: "dayspann-today-label",
-    });
-    setTooltip(button, tooltip);
-    button.addEventListener("click", (event) => {
-      event.stopPropagation();
-      void this.plugin.addRecordToTaskChuteToday(record);
-    });
-    return button;
   }
 
   /** 「完了」の文字ピル。見た目の文字は短く「完了」、ツールチップは「完了にする」「完了する」。 */

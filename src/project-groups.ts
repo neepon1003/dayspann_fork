@@ -171,13 +171,15 @@ export function hasFutureTargetDate(record: ProjectGroupRecord, todayKey: string
 }
 
 export type NextDateBadgeModel =
+  | { kind: "today"; appearance: "today"; dateKey: string }
   | { kind: "future"; appearance: "scheduled"; dateKey: string; days: number }
   | { kind: "past"; appearance: "overdue"; dateKey: string; days: number }
   | { kind: "none"; appearance: "muted" };
 
 /**
  * カードに出す「次回予定日（target_date）」のバッジ情報。
- * アーカイブ済み、TaskChute 非連携、または「今日やる（target_date === 今日）」のカードには出さない。
+ * アーカイブ済み、または TaskChute 非連携のカードには出さない。
+ * 今日（target_date === 今日）のカードにも「✓ 今日」ピルとして出し、クリックで別日へ変更できる。
  */
 export function buildNextDateBadge(
   record: ProjectGroupRecord,
@@ -189,7 +191,9 @@ export function buildNextDateBadge(
     return { kind: "none", appearance: "muted" };
   }
   const diff = differenceInCalendarDays(target, todayKey);
-  if (diff === 0) return null;
+  if (diff === 0) {
+    return { kind: "today", appearance: "today", dateKey: target };
+  }
   if (diff > 0) {
     return { kind: "future", appearance: "scheduled", dateKey: target, days: diff };
   }

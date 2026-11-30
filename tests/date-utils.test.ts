@@ -2748,7 +2748,11 @@ test("buildNextDateBadge and hasFutureTargetDate classify target_date states", (
     dateKey: "2026-11-20",
     days: 4,
   });
-  assert.equal(buildNextDateBadge(todayRec, today), null);
+  assert.deepEqual(buildNextDateBadge(todayRec, today), {
+    kind: "today",
+    appearance: "today",
+    dateKey: today,
+  });
   assert.deepEqual(buildNextDateBadge(emptyRec, today), { kind: "none", appearance: "muted" });
   assert.equal(buildNextDateBadge(archivedRec, today), null);
   assert.equal(buildNextDateBadge(nonTcRec, today), null);

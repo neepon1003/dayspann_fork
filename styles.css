@@ -694,6 +694,34 @@
   color: var(--text-normal);
 }
 
+.dayspann-view .dayspann-project-line-actions button.dayspann-next-date-badge:not(.clickable-icon).is-today,
+.dayspann-view .dayspann-card-actions button.dayspann-next-date-badge:not(.clickable-icon).is-today {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.dayspann-view .dayspann-project-line-actions button.dayspann-next-date-badge:not(.clickable-icon).is-today:hover,
+.dayspann-view .dayspann-card-actions button.dayspann-next-date-badge:not(.clickable-icon).is-today:hover {
+  border-color: var(--interactive-accent-hover, var(--interactive-accent));
+  background: var(--interactive-accent-hover, var(--interactive-accent));
+  background-color: var(--interactive-accent-hover, var(--interactive-accent));
+  color: var(--text-on-accent);
+}
+
+.dayspann-view .dayspann-project-line-actions button.dayspann-next-date-badge:not(.clickable-icon).is-worked,
+.dayspann-view .dayspann-card-actions button.dayspann-next-date-badge:not(.clickable-icon).is-worked,
+.dayspann-view .dayspann-project-line-actions button.dayspann-next-date-badge:not(.clickable-icon).is-worked:hover,
+.dayspann-view .dayspann-card-actions button.dayspann-next-date-badge:not(.clickable-icon).is-worked:hover {
+  border-color: var(--color-green, #22c55e);
+  background: var(--color-green, #22c55e);
+  background-color: var(--color-green, #22c55e);
+  color: #fff;
+  font-weight: 600;
+}
+
 .dayspann-view .dayspann-project-line-actions button.dayspann-next-date-badge:not(.clickable-icon).is-scheduled,
 .dayspann-view .dayspann-card-actions button.dayspann-next-date-badge:not(.clickable-icon).is-scheduled {
   background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
