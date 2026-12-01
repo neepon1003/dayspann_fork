@@ -70,6 +70,7 @@
 }
 
 /* 件数ピル。0件は控えめな枠だけ。1件以上は枠と文字を色付きにし、地は薄く（残日数ピルより弱く）。 */
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon),
 .dayspann-summary-pill {
   display: inline-flex;
   align-items: center;
@@ -82,14 +83,36 @@
   border-radius: 999px;
   background: transparent;
   background-color: transparent;
+  box-shadow: none;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  cursor: pointer;
 }
 
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon):hover {
+  filter: brightness(1.1);
+}
+
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-today,
+.dayspann-summary-pill.is-today {
+  border-color: color-mix(in srgb, var(--interactive-accent) 70%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  background-color: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  color: var(--interactive-accent);
+}
+
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-today.is-active {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-week,
 .dayspann-summary-pill.is-week {
   border-color: color-mix(in srgb, var(--dayspann-soon-color, #f97316) 70%, var(--background-modifier-border));
   background: color-mix(in srgb, var(--dayspann-soon-color, #f97316) 16%, transparent);
@@ -97,11 +120,26 @@
   color: var(--dayspann-soon-color, #f97316);
 }
 
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-week.is-active {
+  border-color: var(--dayspann-soon-color, #f97316);
+  background: var(--dayspann-soon-color, #f97316);
+  background-color: var(--dayspann-soon-color, #f97316);
+  color: #fff;
+}
+
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-overdue,
 .dayspann-summary-pill.is-overdue {
   border-color: color-mix(in srgb, var(--dayspann-past-color, #ef4444) 70%, var(--background-modifier-border));
   background: color-mix(in srgb, var(--dayspann-past-color, #ef4444) 16%, transparent);
   background-color: color-mix(in srgb, var(--dayspann-past-color, #ef4444) 16%, transparent);
   color: var(--dayspann-past-color, #ef4444);
+}
+
+.dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-overdue.is-active {
+  border-color: var(--dayspann-past-color, #ef4444);
+  background: var(--dayspann-past-color, #ef4444);
+  background-color: var(--dayspann-past-color, #ef4444);
+  color: #fff;
 }
 
 .dayspann-summary-pill.is-done {

@@ -36,6 +36,7 @@ import {
   countProjectSummary,
   filterProjectsByCategory,
   hasFutureTargetDate,
+  matchesProjectSummaryFilter,
   parseProjectCategoryOrder,
   partitionProjectGroups,
   PROJECT_FILTER_ALL,
@@ -43,6 +44,7 @@ import {
   resolveProjectCategoryColor,
   resolveProjectCategoryFilter,
   type NextDateBadgeModel,
+  type ProjectSummaryFilter,
 } from "./project-groups";
 import { cardFlipKey, collectFlipRects, FLIP_KEY_ATTR, playFlipTransition, prefersReducedMotion, sectionFlipKey } from "./smooth-refresh";
 import {
@@ -80,6 +82,7 @@ export class DayspannView extends ItemView {
   private resizeObserver: ResizeObserver | null = null;
   private readonly viewId = Math.random().toString(36).slice(2);
   private projectCategoryChoices: string[] = [];
+  private projectSummaryFilter: ProjectSummaryFilter | null = null;
 
   constructor(leaf: WorkspaceLeaf, private plugin: DayspannPlugin) {
     super(leaf);
@@ -215,18 +218,33 @@ export class DayspannView extends ItemView {
 
     const counts = countProjectSummary(filteredRecords, today);
     const summary = heading.createDiv("dayspann-summary");
-    summary.createSpan({
-      cls: "dayspann-summary-pill" + (counts.dueThisWeek > 0 ? " is-week" : ""),
-      text: this.plugin.t("view.dueThisWeek", { count: counts.dueThisWeek }),
-    });
-    summary.createSpan({
-      cls: "dayspann-summary-pill" + (counts.overdue > 0 ? " is-overdue" : ""),
-      text: this.plugin.t("view.overdueCount", { count: counts.overdue }),
-    });
-    summary.createSpan({
-      cls: "dayspann-summary-pill" + (counts.doneThisMonth > 0 ? " is-done" : ""),
-      text: this.plugin.t("view.doneThisMonth", { count: counts.doneThisMonth }),
-    });
+    const addSummaryPill = (
+      filter: ProjectSummaryFilter,
+      label: string,
+      activeClass: string,
+      hasItems: boolean
+    ): void => {
+      const selected = this.projectSummaryFilter === filter;
+      const cls = [
+        "dayspann-summary-pill",
+        hasItems || selected ? activeClass : "",
+        selected ? "is-active" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const pillBtn = summary.createEl("button", {
+        cls,
+        text: label,
+        attr: { type: "button", "aria-pressed": String(selected) },
+      });
+      pillBtn.addEventListener("click", () => {
+        this.projectSummaryFilter = selected ? null : filter;
+        void this.refresh();
+      });
+    };
+    addSummaryPill("today", this.plugin.t("view.summaryToday", { count: counts.today }), "is-today", counts.today > 0);
+    addSummaryPill("overdue", this.plugin.t("view.summaryOverdue", { count: counts.overdue }), "is-overdue", counts.overdue > 0);
+    addSummaryPill("dueThisWeek", this.plugin.t("view.dueThisWeek", { count: counts.dueThisWeek }), "is-week", counts.dueThisWeek > 0);
 
     if (projectCategories.length > 0) {
       this.renderProjectCategoryFilter(root, projectCategories, hasUncategorized, activeProjectFilter);
@@ -263,8 +281,21 @@ export class DayspannView extends ItemView {
     const isWorkedToday = (record: DayspannRecord): boolean => workedTodayPaths.has(record.file.path);
     const showCategoryBadge = this.projectCategoryChoices.length > 0;
 
-    // 「今日やる」見出しは出さず、期日順・期日なし・待機中（来月以降）・アーカイブで並べる。
-    const groups = partitionProjectGroups(filteredRecords, today, isWorkedToday);
+    const activeSummaryFilter = this.projectSummaryFilter;
+    const visibleRecords = activeSummaryFilter
+      ? filteredRecords.filter((record) => matchesProjectSummaryFilter(record, activeSummaryFilter, today))
+      : filteredRecords;
+
+    if (activeSummaryFilter && visibleRecords.length === 0) {
+      root.createEl("p", {
+        cls: "dayspann-filter-empty",
+        text: this.plugin.t("view.summaryFilterEmpty"),
+      });
+      return;
+    }
+
+    // 「今日やる」見出しは出さず、今月・未定・来月以降・アーカイブで並べる。
+    const groups = partitionProjectGroups(visibleRecords, today, isWorkedToday);
     const toCounted = (list: typeof records): CountedRecord[] =>
       list.map((record) => ({
         record,

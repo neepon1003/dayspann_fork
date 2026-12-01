@@ -2554,10 +2554,17 @@ test("ヘッダーの件数は、今週締切・超過・今月完了を、見�
       archived: false,
       taskchute: { targetDate: today },
     },
+    {
+      title: "予定過ぎ（期日なし）",
+      date: "",
+      archived: false,
+      taskchute: { targetDate: "2026-11-18" },
+    },
   ];
   assert.deepEqual(countProjectSummary(records, today), {
+    today: 2,
+    overdue: 2,
     dueThisWeek: 3,
-    overdue: 1,
     doneThisMonth: 1,
   });
 });

@@ -106,9 +106,12 @@ export function filterProjectsByCategory<T extends ProjectGroupRecord>(
   return records.filter((record) => (record.category?.trim() ?? "") === filter);
 }
 
+export type ProjectSummaryFilter = "today" | "overdue" | "dueThisWeek";
+
 export interface ProjectSummaryCounts {
-  dueThisWeek: number;
+  today: number;
   overdue: number;
+  dueThisWeek: number;
   doneThisMonth: number;
 }
 
@@ -205,28 +208,51 @@ export function shouldShowInTodaySection(progress: InTodayProgress): boolean {
   return progress.remaining > 0 || progress.doneToday > 0;
 }
 
+/** ヘッダーの絞り込み条件（今日／予定過ぎ／今週締切）に当てはまるか。 */
+export function matchesProjectSummaryFilter(
+  record: ProjectGroupRecord,
+  filter: ProjectSummaryFilter,
+  todayKey: string
+): boolean {
+  if (record.archived) return false;
+  if (filter === "today") {
+    return record.taskchute?.targetDate === todayKey;
+  }
+  if (filter === "overdue") {
+    const dueOverdue = Boolean(parseDateKey(record.date)) && differenceInCalendarDays(record.date, todayKey) < 0;
+    const target = record.taskchute?.targetDate ?? "";
+    const targetOverdue = Boolean(parseDateKey(target)) && differenceInCalendarDays(target, todayKey) < 0;
+    return dueOverdue || targetOverdue;
+  }
+  if (!parseDateKey(record.date)) return false;
+  const difference = differenceInCalendarDays(record.date, todayKey);
+  return difference >= 0 && difference <= daysUntilEndOfWeek(todayKey);
+}
+
 /**
  * 一覧の上の件数。どの見出しに出しているかとは別に数える。
- * 今週締切は、完了していない・期日あり・今日から週の終わり（土曜）まで。超過と期日なしは含めない。
+ * 今日：target_date が今日。
+ * 予定過ぎ：target_date または date が今日より前。
+ * 今週締切：期日あり・今日から週の終わり（土曜）まで。超過と期日なしは含めない。
  */
 export function countProjectSummary(records: ProjectGroupRecord[], todayKey: string): ProjectSummaryCounts {
-  const weekRemaining = daysUntilEndOfWeek(todayKey);
-  let dueThisWeek = 0;
+  let today = 0;
   let overdue = 0;
+  let dueThisWeek = 0;
   const completed: Array<string | undefined> = [];
   for (const record of records) {
     if (record.archived) {
       completed.push(record.completed);
       continue;
     }
-    if (!parseDateKey(record.date)) continue;
-    const difference = differenceInCalendarDays(record.date, todayKey);
-    if (difference < 0) overdue += 1;
-    else if (difference <= weekRemaining) dueThisWeek += 1;
+    if (matchesProjectSummaryFilter(record, "today", todayKey)) today += 1;
+    if (matchesProjectSummaryFilter(record, "overdue", todayKey)) overdue += 1;
+    if (matchesProjectSummaryFilter(record, "dueThisWeek", todayKey)) dueThisWeek += 1;
   }
   return {
-    dueThisWeek,
+    today,
     overdue,
+    dueThisWeek,
     doneThisMonth: countThisMonth(completed, todayKey),
   };
 }
