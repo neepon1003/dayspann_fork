@@ -2,6 +2,7 @@ import { ItemView, Menu, setIcon, setTooltip, WorkspaceLeaf } from "obsidian";
 import type DayspannPlugin from "../main";
 import { planCardActions } from "./card-actions";
 import {
+  addMonthsClamped,
   compareArchiveOrder,
   differenceInCalendarDays,
   dueSoonDays,
@@ -1190,7 +1191,7 @@ export class DayspannView extends ItemView {
       setTooltip(headingEl, goalTooltip);
     }
     const headActions = head.createDiv("dayspann-project-head-actions");
-    this.renderDuePill(headActions, pill, locale);
+    this.renderDuePill(headActions, pill, locale, record);
     const more = this.iconButton(headActions, "ellipsis", this.plugin.t("action.actions"), () => undefined);
     more.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -1352,10 +1353,22 @@ export class DayspannView extends ItemView {
     );
   }
 
-  /** 名前の右に出す残日数ピル。ツールチップは期日の全文（例：2026年11月27日(金)）。 */
-  private renderDuePill(parent: HTMLElement, pill: DuePillModel, locale: "ja" | "en"): void {
+  /** 名前の右に出す残日数ピル。未アーカイブなら押して期日を変更できる。ツールチップは期日の全文（例：2026年11月27日(金)）。 */
+  private renderDuePill(
+    parent: HTMLElement,
+    pill: DuePillModel,
+    locale: "ja" | "en",
+    record?: DayspannRecord
+  ): void {
     const text = this.duePillText(pill, locale);
-    const el = parent.createSpan({ text, cls: `dayspann-due-pill is-${pill.appearance}` });
+    const interactive = Boolean(record && !record.archived);
+    const el = interactive
+      ? parent.createEl("button", {
+          text,
+          cls: `dayspann-due-pill is-${pill.appearance} is-interactive`,
+          attr: { type: "button" },
+        })
+      : parent.createSpan({ text, cls: `dayspann-due-pill is-${pill.appearance}` });
     const tooltip = pill.tooltipDateKey
       ? formatLocalizedDate(pill.tooltipDateKey, locale)
       : text;
@@ -1364,6 +1377,87 @@ export class DayspannView extends ItemView {
       setTooltip(el, tooltip);
       el.setAttribute("aria-label", tooltip === text ? text : `${text}（${tooltip}）`);
     }
+    if (interactive && record) {
+      el.addEventListener("keydown", (event) => event.stopPropagation());
+      el.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.openDueDateMenu(event, record);
+      });
+    }
+  }
+
+  /** 期日ピルを押したときのメニュー。期日があれば延長・解除、無ければ今日・1週間後・1か月後・1年後・日付指定を出す。 */
+  private openDueDateMenu(event: MouseEvent, record: DayspannRecord): void {
+    const today = this.plugin.todayKey();
+    const targets = postponeTargets(today);
+    const hasDue = Boolean(parseDateKey(record.date));
+    const menu = new Menu();
+    if (hasDue) {
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.postponeWeek"))
+          .setIcon("calendar-plus")
+          .onClick(() => void this.plugin.postponeRecord(record, 7))
+      );
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.postponeMonth"))
+          .setIcon("calendar-clock")
+          .onClick(() => void this.plugin.postponeRecordMonths(record, 1))
+      );
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.postponeYear"))
+          .setIcon("calendar-range")
+          .onClick(() => void this.plugin.postponeRecordMonths(record, 12))
+      );
+    } else {
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("view.dueToday"))
+          .setIcon("sun")
+          .onClick(() => void this.plugin.setRecordDate(record, today))
+      );
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.postponeInWeek"))
+          .setIcon("calendar-plus")
+          .onClick(() => void this.plugin.setRecordDate(record, targets.inOneWeek))
+      );
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.postponeInMonth"))
+          .setIcon("calendar-clock")
+          .onClick(() => void this.plugin.setRecordDate(record, targets.inOneMonth))
+      );
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.postponeInYear"))
+          .setIcon("calendar-range")
+          .onClick(() => void this.plugin.setRecordDate(record, addMonthsClamped(today, 12)))
+      );
+    }
+    menu.addSeparator();
+    const pickDefault =
+      hasDue && differenceInCalendarDays(record.date, today) >= 0
+        ? record.date
+        : targets.pickDefault;
+    menu.addItem((menuItem) =>
+      menuItem
+        .setTitle(this.plugin.t("action.postponePick"))
+        .setIcon("calendar")
+        .onClick(() => void this.pickPostponeDate(record, today, pickDefault))
+    );
+    if (hasDue) {
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.dueDateClear"))
+          .setIcon("x")
+          .onClick(() => void this.plugin.setRecordDate(record, ""))
+      );
+    }
+    menu.showAtMouseEvent(event);
   }
 
   private duePillText(pill: DuePillModel, locale: "ja" | "en"): string {

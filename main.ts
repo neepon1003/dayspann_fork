@@ -513,20 +513,25 @@ export default class DayspannPlugin extends Plugin {
     await this.refreshViewsAfterWrite(record.file.path);
   }
 
-  /** 期日（frontmatter の date）だけを書き換える。今日より前の日付は受け付けない。 */
+  /** 期日（frontmatter の date）だけを書き換える。空文字なら期日を外す。今日より前の日付は受け付けない。 */
   async setRecordDate(record: DayspannRecord, dateKey: string): Promise<void> {
-    if (!parseDateKey(dateKey)) return;
-    if (differenceInCalendarDays(dateKey, this.todayKey()) < 0) {
+    const trimmed = dateKey.trim();
+    if (trimmed && !parseDateKey(trimmed)) return;
+    if (trimmed && differenceInCalendarDays(trimmed, this.todayKey()) < 0) {
       new Notice(this.t("error.dateBeforeToday"));
       return;
     }
     await this.app.fileManager.processFrontMatter(
       record.file,
       (frontmatter: Record<string, unknown>) => {
-        frontmatter.date = dateKey;
+        frontmatter.date = trimmed;
       }
     );
-    new Notice(this.t("notice.postponed", { date: formatLocalizedDate(dateKey, this.locale()) }));
+    if (trimmed) {
+      new Notice(this.t("notice.postponed", { date: formatLocalizedDate(trimmed, this.locale()) }));
+    } else {
+      new Notice(this.t("notice.dueDateCleared", { title: displayTitle(record.title) }));
+    }
     await this.refreshViewsAfterWrite(record.file.path);
   }
 
@@ -1350,7 +1355,7 @@ export default class DayspannPlugin extends Plugin {
     const storageFolder = savedStorageFolder
       ? savedStorageFolder
       : legacyStorageFolder &&
-          !this.app.vault.getAbstractFileByPath(DEFAULT_SETTINGS.storageFolder)
+        !this.app.vault.getAbstractFileByPath(DEFAULT_SETTINGS.storageFolder)
         ? legacyStorageFolder
         : DEFAULT_SETTINGS.storageFolder;
     this.settings = {

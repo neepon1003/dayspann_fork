@@ -1362,6 +1362,7 @@
 }
 
 /* 残日数ピル。7日以内（設定の「期日が近い」）と今日はオレンジ、それ以外は緑、超過は赤、期日なし・完了は控えめ。 */
+.dayspann-view button.dayspann-due-pill:not(.clickable-icon),
 .dayspann-due-pill {
   display: inline-flex;
   align-items: center;
@@ -1370,7 +1371,9 @@
   height: 22px;
   min-height: 22px;
   padding: 0 8px;
+  border: 0;
   border-radius: 999px;
+  box-shadow: none;
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
@@ -1378,23 +1381,39 @@
   white-space: nowrap;
 }
 
+.dayspann-view button.dayspann-due-pill:not(.clickable-icon).is-interactive {
+  cursor: pointer;
+}
+
+.dayspann-view button.dayspann-due-pill:not(.clickable-icon).is-interactive:hover {
+  filter: brightness(1.08);
+}
+
+.dayspann-view button.dayspann-due-pill:not(.clickable-icon).is-soon,
 .dayspann-due-pill.is-soon {
   background: var(--dayspann-soon-color, #f97316);
+  background-color: var(--dayspann-soon-color, #f97316);
   color: #fff;
 }
 
+.dayspann-view button.dayspann-due-pill:not(.clickable-icon).is-ok,
 .dayspann-due-pill.is-ok {
   background: var(--color-green, #22c55e);
+  background-color: var(--color-green, #22c55e);
   color: #fff;
 }
 
+.dayspann-view button.dayspann-due-pill:not(.clickable-icon).is-overdue,
 .dayspann-due-pill.is-overdue {
   background: var(--dayspann-past-color, #ef4444);
+  background-color: var(--dayspann-past-color, #ef4444);
   color: #fff;
 }
 
+.dayspann-view button.dayspann-due-pill:not(.clickable-icon).is-muted,
 .dayspann-due-pill.is-muted {
   background: color-mix(in srgb, var(--text-muted) 22%, var(--background-primary));
+  background-color: color-mix(in srgb, var(--text-muted) 22%, var(--background-primary));
   color: var(--text-muted);
   font-weight: 600;
 }
