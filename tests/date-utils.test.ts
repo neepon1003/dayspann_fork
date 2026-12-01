@@ -2601,11 +2601,11 @@ test("今日の一覧に入っているカードも「今日やる」には分�
   assert.deepEqual(groups.inToday, []);
   assert.deepEqual(
     groups.dated.map((row) => row.title),
-    ["別の日の一覧", "今日やる・期日あり", "TaskChuteでない", "期日あり"]
+    ["別の日の一覧", "今日やる・期日あり", "今日やる・期日なし", "TaskChuteでない", "期日あり"]
   );
   assert.deepEqual(
     groups.undated.map((row) => row.title),
-    ["今日やる・期日なし", "期日なし"]
+    ["期日なし"]
   );
   assert.deepEqual(
     groups.archived.map((row) => row.title),
@@ -2613,23 +2613,24 @@ test("今日の一覧に入っているカードも「今日やる」には分�
   );
 });
 
-test("期日ありの並びは、超過、今日、これからの順（期日なしは別セクション）", () => {
+test("期日ありの並びは、超過、今日、これからの順（次回予定日が同じなら期日順）", () => {
   const today = "2026-11-20";
   const inToday = { taskchute: { targetDate: today } };
   const records = [
     { title: "これから", date: "2026-11-27", archived: false, ...inToday },
-    { title: "期日なし", date: "", archived: false, ...inToday },
+    { title: "期日なし（今日予定）", date: "", archived: false, ...inToday },
     { title: "超過", date: "2026-11-10", archived: false, ...inToday },
     { title: "今日", date: "2026-11-20", archived: false, ...inToday },
+    { title: "両方空", date: "", archived: false },
   ];
   const groups = partitionProjectGroups(records, today);
   assert.deepEqual(
     groups.dated.map((row) => row.title),
-    ["超過", "今日", "これから"]
+    ["超過", "今日", "これから", "期日なし（今日予定）"]
   );
   assert.deepEqual(
     groups.undated.map((row) => row.title),
-    ["期日なし"]
+    ["両方空"]
   );
   assert.deepEqual(partitionProjectGroups([], today), {
     inToday: [],
@@ -2937,7 +2938,7 @@ test("nextHabitScheduledDate returns next date for daily and interval habits", (
   assert.equal(nextHabitScheduledDate(ended, "2026-11-25", false), null);
 });
 
-test("partitionProjectGroups sorts undated projects by next target_date (overdue -> upcoming -> none) and moves next-month to waiting", () => {
+test("partitionProjectGroups places target_date-in-this-month projects into dated, next-month into waiting, and truly empty into undated", () => {
   const today = "2026-11-26";
   const records = [
     { title: "予定なしB", date: "", archived: false, taskchute: {} },
@@ -2949,8 +2950,12 @@ test("partitionProjectGroups sorts undated projects by next target_date (overdue
   ];
   const groups = partitionProjectGroups(records, today);
   assert.deepEqual(
+    groups.dated.map((r) => r.title),
+    ["予定過ぎ", "明日", "今月末"]
+  );
+  assert.deepEqual(
     groups.undated.map((r) => r.title),
-    ["予定過ぎ", "明日", "今月末", "予定なしA", "予定なしB"]
+    ["予定なしA", "予定なしB"]
   );
   assert.deepEqual(
     groups.waiting.map((r) => r.title),

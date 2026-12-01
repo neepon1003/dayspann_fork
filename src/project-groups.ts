@@ -319,9 +319,10 @@ export function isWaitingProject(record: ProjectGroupRecord, todayKey: string): 
 
 /**
  * プロジェクトを見出しごとに分ける。
- * 今日 TaskChute に入っているカードも「今日やる」見出しには分けず、期日順・期日なしに並べる（カード上の「✓ 今日」で区別）。
- * 次回予定日が来月以降のカード（締切が今月以内のものを除く）は「待機中（来月以降）」へ。
- * 完了したカードはアーカイブへ。
+ * - 完了したカードは「アーカイブ」へ。
+ * - 次回予定日が来月以降のカード（締切が今月以内のものを除く）は「来月以降」へ。
+ * - 期日（date）または今月内の次回予定日（target_date）があるカードは「今月」へ。
+ * - 期日も次回予定日も両方空のカードだけを「未定」へ。
  */
 export function partitionProjectGroups<T extends ProjectGroupRecord>(
   records: T[],
@@ -342,7 +343,9 @@ export function partitionProjectGroups<T extends ProjectGroupRecord>(
       waiting.push(record);
       continue;
     }
-    if (parseDateKey(record.date)) dated.push(record);
+    const hasDue = Boolean(parseDateKey(record.date));
+    const hasTarget = Boolean(parseDateKey(record.taskchute?.targetDate ?? ""));
+    if (hasDue || hasTarget) dated.push(record);
     else undated.push(record);
   }
   dated.sort((left, right) => compareProjectByTargetThenDue(left, right, todayKey));
