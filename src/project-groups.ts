@@ -2,7 +2,6 @@ import {
   compareArchiveOrder,
   compareByDueDifference,
   countThisMonth,
-  daysUntilEndOfWeek,
   differenceInCalendarDays,
   parseDateKey,
 } from "./date-utils";
@@ -106,12 +105,12 @@ export function filterProjectsByCategory<T extends ProjectGroupRecord>(
   return records.filter((record) => (record.category?.trim() ?? "") === filter);
 }
 
-export type ProjectSummaryFilter = "today" | "overdue" | "dueThisWeek";
+export type ProjectSummaryFilter = "today" | "overdue" | "undated";
 
 export interface ProjectSummaryCounts {
   today: number;
   overdue: number;
-  dueThisWeek: number;
+  undated: number;
   doneThisMonth: number;
 }
 
@@ -208,7 +207,7 @@ export function shouldShowInTodaySection(progress: InTodayProgress): boolean {
   return progress.remaining > 0 || progress.doneToday > 0;
 }
 
-/** ヘッダーの絞り込み条件（今日／予定過ぎ／今週締切）に当てはまるか。 */
+/** ヘッダーの絞り込み条件（今日／予定過ぎ／未定）に当てはまるか。 */
 export function matchesProjectSummaryFilter(
   record: ProjectGroupRecord,
   filter: ProjectSummaryFilter,
@@ -224,21 +223,21 @@ export function matchesProjectSummaryFilter(
     const targetOverdue = Boolean(parseDateKey(target)) && differenceInCalendarDays(target, todayKey) < 0;
     return dueOverdue || targetOverdue;
   }
-  if (!parseDateKey(record.date)) return false;
-  const difference = differenceInCalendarDays(record.date, todayKey);
-  return difference >= 0 && difference <= daysUntilEndOfWeek(todayKey);
+  const hasDue = Boolean(parseDateKey(record.date));
+  const hasTarget = Boolean(parseDateKey(record.taskchute?.targetDate ?? ""));
+  return !hasDue && !hasTarget;
 }
 
 /**
  * 一覧の上の件数。どの見出しに出しているかとは別に数える。
  * 今日：target_date が今日。
  * 予定過ぎ：target_date または date が今日より前。
- * 今週締切：期日あり・今日から週の終わり（土曜）まで。超過と期日なしは含めない。
+ * 未定：期日（date）も次回予定日（target_date）も両方空。
  */
 export function countProjectSummary(records: ProjectGroupRecord[], todayKey: string): ProjectSummaryCounts {
   let today = 0;
   let overdue = 0;
-  let dueThisWeek = 0;
+  let undated = 0;
   const completed: Array<string | undefined> = [];
   for (const record of records) {
     if (record.archived) {
@@ -247,12 +246,12 @@ export function countProjectSummary(records: ProjectGroupRecord[], todayKey: str
     }
     if (matchesProjectSummaryFilter(record, "today", todayKey)) today += 1;
     if (matchesProjectSummaryFilter(record, "overdue", todayKey)) overdue += 1;
-    if (matchesProjectSummaryFilter(record, "dueThisWeek", todayKey)) dueThisWeek += 1;
+    if (matchesProjectSummaryFilter(record, "undated", todayKey)) undated += 1;
   }
   return {
     today,
     overdue,
-    dueThisWeek,
+    undated,
     doneThisMonth: countThisMonth(completed, todayKey),
   };
 }

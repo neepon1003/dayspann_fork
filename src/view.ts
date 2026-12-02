@@ -244,7 +244,7 @@ export class DayspannView extends ItemView {
     };
     addSummaryPill("today", this.plugin.t("view.summaryToday", { count: counts.today }), "is-today", counts.today > 0);
     addSummaryPill("overdue", this.plugin.t("view.summaryOverdue", { count: counts.overdue }), "is-overdue", counts.overdue > 0);
-    addSummaryPill("dueThisWeek", this.plugin.t("view.dueThisWeek", { count: counts.dueThisWeek }), "is-week", counts.dueThisWeek > 0);
+    addSummaryPill("undated", this.plugin.t("view.summaryUndated", { count: counts.undated }), "is-undated", counts.undated > 0);
 
     if (projectCategories.length > 0) {
       this.renderProjectCategoryFilter(root, projectCategories, hasUncategorized, activeProjectFilter);
@@ -1086,7 +1086,7 @@ export class DayspannView extends ItemView {
         : kind === "waiting"
           ? this.plugin.settings.waitingCollapsed
           : kind === "undated"
-            ? this.plugin.settings.undatedCollapsed
+            ? this.projectSummaryFilter !== "undated" && this.plugin.settings.undatedCollapsed
             : this.plugin.settings.collapsedSections.includes(kind);
     section.toggleClass("dayspann-section--collapsed", collapsed);
 

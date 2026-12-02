@@ -97,6 +97,7 @@ import {
   filterProjectsByCategory,
   hasFutureTargetDate,
   isInTodayList,
+  matchesProjectSummaryFilter,
   parseProjectCategoryOrder,
   partitionProjectGroups,
   PROJECT_FILTER_ALL,
@@ -895,6 +896,8 @@ test("完了日を月ごとにまとめ、今月の件数を数える", () => {
   assert.equal(createTranslator("en")("view.doneThisMonth", { count: 3 }), "Done this month 3");
   assert.equal(createTranslator("ja")("view.dueThisWeek", { count: 0 }), "今週締切 0");
   assert.equal(createTranslator("en")("view.dueThisWeek", { count: 0 }), "This week 0");
+  assert.equal(createTranslator("ja")("view.summaryUndated", { count: 4 }), "未定 4");
+  assert.equal(createTranslator("en")("view.summaryUndated", { count: 4 }), "Unscheduled 4");
   assert.equal(createTranslator("ja")("view.overdueCount", { count: 2 }), "超過 2");
   assert.equal(createTranslator("en")("view.overdueCount", { count: 2 }), "Overdue 2");
   assert.equal(createTranslator("ja")("section.archiveMonth", { year: 2026, month: 11, count: 2 }), "2026年11月（2）");
@@ -2531,8 +2534,7 @@ test("プロジェクトの残日数ピルは、あと◯日・今日まで・�
   assert.equal(formatLocalizedDate("2026-11-27", "ja"), "2026年11月27日(金)");
 });
 
-test("ヘッダーの件数は、今週締切・超過・今月完了を、見出しの分け方とは別に数える", () => {
-  // 2026-11-20 は金曜。週の終わりは土曜なので、今日と明日だけが今週締切。
+test("ヘッダーの件数は、今日・予定過ぎ・未定・今月完了を、見出しの分け方とは別に数える", () => {
   const today = "2026-11-20";
   const records = [
     { title: "今日まで", date: "2026-11-20", archived: false },
@@ -2541,6 +2543,7 @@ test("ヘッダーの件数は、今週締切・超過・今月完了を、見�
     { title: "超過", date: "2026-11-19", archived: false },
     { title: "期日なし", date: "", archived: false },
     { title: "今月完了", date: "2026-11-10", archived: true, completed: "2026-11-18" },
+    { title: "今月完了（未定だった）", date: "", archived: true, completed: "2026-11-19" },
     { title: "先月完了", date: "2026-10-01", archived: true, completed: "2026-10-30" },
     {
       title: "今日やる（来週が期日）",
@@ -2564,9 +2567,13 @@ test("ヘッダーの件数は、今週締切・超過・今月完了を、見�
   assert.deepEqual(countProjectSummary(records, today), {
     today: 2,
     overdue: 2,
-    dueThisWeek: 3,
-    doneThisMonth: 1,
+    undated: 1,
+    doneThisMonth: 2,
   });
+  assert.deepEqual(
+    records.filter((record) => matchesProjectSummaryFilter(record, "undated", today)).map((record) => record.title),
+    ["期日なし"]
+  );
 });
 
 test("今日の一覧に入っているカードも「今日やる」には分けず、期日順と期日なしに並べる", () => {
