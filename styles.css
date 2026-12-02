@@ -129,17 +129,17 @@
 
 .dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-undated,
 .dayspann-summary-pill.is-undated {
-  border-color: color-mix(in srgb, var(--text-muted) 80%, var(--background-modifier-border));
-  background: color-mix(in srgb, var(--text-muted) 16%, transparent);
-  background-color: color-mix(in srgb, var(--text-muted) 16%, transparent);
-  color: var(--text-normal);
+  border-color: color-mix(in srgb, #5b8fd9 70%, var(--background-modifier-border));
+  background: color-mix(in srgb, #5b8fd9 16%, transparent);
+  background-color: color-mix(in srgb, #5b8fd9 16%, transparent);
+  color: color-mix(in srgb, #5b8fd9 85%, var(--text-normal));
 }
 
 .dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-undated.is-active {
-  border-color: var(--text-muted);
-  background: var(--text-muted);
-  background-color: var(--text-muted);
-  color: var(--background-primary);
+  border-color: #5b8fd9;
+  background: #5b8fd9;
+  background-color: #5b8fd9;
+  color: #fff;
 }
 
 .dayspann-view button.dayspann-summary-pill:not(.clickable-icon).is-overdue,

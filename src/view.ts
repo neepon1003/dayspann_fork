@@ -1081,13 +1081,15 @@ export class DayspannView extends ItemView {
       cls: `dayspann-section dayspann-section--${kind}`,
     });
     const collapsed =
-      kind === "archive"
-        ? this.plugin.settings.archiveCollapsed
-        : kind === "waiting"
-          ? this.plugin.settings.waitingCollapsed
-          : kind === "undated"
-            ? this.projectSummaryFilter !== "undated" && this.plugin.settings.undatedCollapsed
-            : this.plugin.settings.collapsedSections.includes(kind);
+      this.projectSummaryFilter !== null
+        ? false
+        : kind === "archive"
+          ? this.plugin.settings.archiveCollapsed
+          : kind === "waiting"
+            ? this.plugin.settings.waitingCollapsed
+            : kind === "undated"
+              ? this.plugin.settings.undatedCollapsed
+              : this.plugin.settings.collapsedSections.includes(kind);
     section.toggleClass("dayspann-section--collapsed", collapsed);
 
     const listId = `dayspann-list-${this.viewId}-${kind}`;
