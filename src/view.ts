@@ -50,7 +50,7 @@ import { cardFlipKey, collectFlipRects, FLIP_KEY_ATTR, playFlipTransition, prefe
 import {
   habitTargetProgress,
   HabitTargetProgress,
-  isHabitScheduled,
+  isHabitPlannedOn,
   nextHabitScheduledDate,
   plannedDateKeysInWeek,
   sortHabitsByPending,
@@ -619,9 +619,11 @@ export class DayspannView extends ItemView {
     }
 
     const headActions = head.createDiv("dayspann-habit-head-actions");
-    const stalled = record.archived
-      ? null
-      : stalledDays(record.file.stat.mtime, new Date(), this.plugin.settings.stalledDays);
+    const isRegularRoutine = record.habitSchedule.kind !== "none";
+    const stalled =
+      record.archived || (!isRegularRoutine && hasFutureTargetDate(record, todayKey))
+        ? null
+        : stalledDays(record.file.stat.mtime, new Date(), this.plugin.settings.stalledDays);
     if (stalled !== null) {
       const mark = headActions.createDiv("dayspann-stalled");
       setIcon(mark, "hourglass");
@@ -647,15 +649,24 @@ export class DayspannView extends ItemView {
 
     // 続けている TaskChute のタスクなら、実行ログからヒートマップを出す。
     // 「今週 1/2」「今月 0/1」は、毎日の「今日まだ」と違ってボタンだけでは分からないので、数字の上に出す。
-    // 隔週などで今週が予定のない週（休み週）のときは「今週 0/1」を出さない。
+    // 隔週などで今週が予定のない週（休み週）や、不定期ルーチン（固定目標なし）のときは出さない。
     if (counts) {
       const restWeek = this.isHabitRestWeek(record, todayKey);
-      const periodProgress = progress && progress.period !== "day" && !restWeek ? progress : null;
+      const periodProgress =
+        isRegularRoutine && progress && progress.period !== "day" && !restWeek ? progress : null;
       this.renderHeatmap(content, record, counts, todayKey, periodProgress);
     }
     if (!record.archived && record.taskchute) {
-      const nextDateKey = nextHabitScheduledDate(record.habitSchedule, todayKey, doneToday);
-      this.renderHabitNextDate(content, record, nextDateKey, todayKey);
+      if (isRegularRoutine) {
+        const nextDateKey = nextHabitScheduledDate(record.habitSchedule, todayKey, doneToday);
+        this.renderHabitNextDate(content, record, nextDateKey, todayKey);
+      } else {
+        const nextBadge = buildNextDateBadge(record, todayKey);
+        if (nextBadge) {
+          const row = content.createDiv("dayspann-habit-next-row");
+          this.renderNextDateBadge(row, record, nextBadge, todayKey, this.plugin.locale(), doneToday);
+        }
+      }
     }
   }
 
@@ -746,6 +757,7 @@ export class DayspannView extends ItemView {
   /**
    * 名前の横の日数と同じ決め方で、今の期間の目標に届いているかを返す。
    * 日数を出さない習慣（TaskChute とつながっていないなど）や、隔週の休み週は null。
+   * 不定期ルーチン（habitSchedule.kind === "none"）は、今日以前が予定日なら今日やったか、未来・未設定は null。
    */
   private habitMet(record: DayspannRecord, logs: HabitLogDays, todayKey: string): boolean | null {
     if (!record.taskchute || record.archived) return null;
@@ -755,6 +767,11 @@ export class DayspannView extends ItemView {
       path: record.file.path,
       basename: record.file.basename,
     });
+    if (record.habitSchedule.kind === "none") {
+      const target = record.taskchute.targetDate ?? "";
+      if (!parseDateKey(target) || differenceInCalendarDays(target, todayKey) > 0) return null;
+      return (counts[todayKey] ?? 0) > 0;
+    }
     return habitTargetProgress(record.habitTarget, counts, todayKey).met;
   }
 
@@ -769,7 +786,12 @@ export class DayspannView extends ItemView {
       path: record.file.path,
       basename: record.file.basename,
     });
-    return habitScheduledTodayStatus(record.habitSchedule, todayKey, (counts[todayKey] ?? 0) > 0);
+    return habitScheduledTodayStatus(
+      record.habitSchedule,
+      todayKey,
+      (counts[todayKey] ?? 0) > 0,
+      record.taskchute.targetDate
+    );
   }
 
   /** 週・月の目標の日数とツールチップ。目標に届いていれば ✓ を付けて出す。毎日の「今日まだ」はカードには出さない。 */
@@ -858,7 +880,7 @@ export class DayspannView extends ItemView {
         const count = counts[dateKey] ?? 0;
         if (future) cell.addClass("dayspann-heatmap-cell--future");
         else cell.addClass(`dayspann-heatmap-cell--${heatmapLevel(count)}`);
-        const planned = isThisWeek && isHabitScheduled(record.habitSchedule, dateKey);
+        const planned = isThisWeek && isHabitPlannedOn(record.habitSchedule, dateKey, record.taskchute?.targetDate);
         // 予定でまだやっていない日（今日より先も含む）だけ枠を付ける。やった日は緑のまま。
         if (planned && (future || count === 0)) cell.addClass("dayspann-heatmap-cell--planned");
         if (future && !planned) continue;
@@ -941,6 +963,21 @@ export class DayspannView extends ItemView {
       );
     }
     if (record.taskchute && !record.archived) {
+      if (record.habitSchedule.kind !== "none") {
+        menu.addItem((menuItem) =>
+          menuItem
+            .setTitle(this.plugin.t("action.switchToIrregularRoutine"))
+            .setIcon("calendar-clock")
+            .onClick(() => void this.plugin.convertHabitToIrregular(record))
+        );
+      } else {
+        menu.addItem((menuItem) =>
+          menuItem
+            .setTitle(this.plugin.t("action.switchToRegularRoutine"))
+            .setIcon("repeat")
+            .onClick(() => void this.plugin.convertHabitToRegular(record))
+        );
+      }
       menu.addItem((menuItem) =>
         menuItem
           .setTitle(this.plugin.t("action.undoHabitToday"))
@@ -1627,6 +1664,12 @@ export class DayspannView extends ItemView {
         .setIcon("calendar-clock")
         .onClick(() => void this.plugin.setRecordTargetDate(record, shiftDateKey(today, 7)))
     );
+    menu.addItem((menuItem) =>
+      menuItem
+        .setTitle(this.plugin.t("action.nextDateIn2Weeks"))
+        .setIcon("calendar-range")
+        .onClick(() => void this.plugin.setRecordTargetDate(record, shiftDateKey(today, 14)))
+    );
     menu.addSeparator();
     menu.addItem((menuItem) =>
       menuItem
@@ -1640,6 +1683,15 @@ export class DayspannView extends ItemView {
           .setTitle(this.plugin.t("action.nextDateClear"))
           .setIcon("x")
           .onClick(() => void this.plugin.setRecordTargetDate(record, ""))
+      );
+    }
+    if (record.type === "habit") {
+      menu.addSeparator();
+      menu.addItem((menuItem) =>
+        menuItem
+          .setTitle(this.plugin.t("action.switchToRegularRoutine"))
+          .setIcon("repeat")
+          .onClick(() => void this.plugin.convertHabitToRegular(record))
       );
     }
     menu.showAtMouseEvent(event);

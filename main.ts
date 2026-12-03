@@ -147,6 +147,7 @@ import {
 import { displayTitle } from "./src/note-template";
 import { DEFAULT_PROJECT_CATEGORY_ORDER_TEXT, PROJECT_FILTER_ALL } from "./src/project-groups";
 import { RefreshCoalescer } from "./src/refresh-coalesce";
+import { enhanceRoutineEditModal, observeRoutineEditModals } from "./src/routine-modal-patch";
 import { DAYSPANN_VIEW_TYPE, DayspannView } from "./src/view";
 
 export interface DayspannSettings {
@@ -215,6 +216,8 @@ export default class DayspannPlugin extends Plugin {
   );
   /** 「今日やった」「取り消す」を書いている途中の習慣（ノートの場所）。続けて押しても 2 回書かないようにする。 */
   private habitLogWrites = new Set<string>();
+  /** TaskChute のルーチン設定モーダル監視を止める関数。 */
+  private stopRoutineModalObserver: (() => void) | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -270,9 +273,15 @@ export default class DayspannPlugin extends Plugin {
     );
 
     this.addSettingTab(new DayspannSettingTab(this.app, this));
+    this.stopRoutineModalObserver = observeRoutineEditModals(
+      this.app.workspace.containerEl.ownerDocument ?? document,
+      () => this.t("routineModal.irregularOption")
+    );
   }
 
   onunload(): void {
+    this.stopRoutineModalObserver?.();
+    this.stopRoutineModalObserver = null;
     this.refreshCoalescer.dispose();
   }
 
@@ -642,6 +651,7 @@ export default class DayspannPlugin extends Plugin {
     const modals = doc.querySelectorAll<HTMLElement>(".routine-edit-modal");
     const modalEl = modals.length ? modals[modals.length - 1] : null;
     if (!modalEl) return;
+    enhanceRoutineEditModal(modalEl, this.t("routineModal.irregularOption"));
 
     const state = { blankTime: false, saved: false };
     const timeInput = modalEl.querySelector<HTMLInputElement>('input[type="time"]');
@@ -763,6 +773,38 @@ export default class DayspannPlugin extends Plugin {
       if (previous) this.app.workspace.setActiveLeaf(previous, { focus: true });
     }
     return view;
+  }
+
+  /** 定期ルーチンを不定期ルーチン（手動予約）へ切り替える。次回予定日を引き継ぎ、元の頻度設定は残す。 */
+  async convertHabitToIrregular(record: DayspannRecord): Promise<void> {
+    const today = this.todayKey();
+    const inheritedTargetDate = nextHabitScheduledDate(record.habitSchedule, today, false);
+    await this.app.fileManager.processFrontMatter(
+      record.file,
+      (frontmatter: Record<string, unknown>) => {
+        applyHabitToProjectTransition(frontmatter, inheritedTargetDate);
+        frontmatter.isRoutine = false;
+        frontmatter.routine_enabled = false;
+      }
+    );
+    new Notice(this.t("notice.habitSwitchedIrregular", { title: displayTitle(record.title) }));
+    await this.refreshViewsAfterWrite(record.file.path);
+    await this.reloadTaskChuteView(record.file, inheritedTargetDate ?? "");
+  }
+
+  /** 不定期ルーチン（手動予約）を定期ルーチンへ切り替える。TaskChute のルーチン設定を開き、保存時に古い手動予定日を外す。 */
+  async convertHabitToRegular(record: DayspannRecord): Promise<void> {
+    const today = this.todayKey();
+    const previousTargetDate = record.taskchute?.targetDate;
+    const initialRoutineStart =
+      previousTargetDate && differenceInCalendarDays(previousTargetDate, today) >= 0
+        ? previousTargetDate
+        : undefined;
+    await this.openHabitRoutineModal(record, {
+      initialStartDate: initialRoutineStart,
+      clearTargetDateOnSave: true,
+      forceEnabled: true,
+    });
   }
 
   /** 次回予定日（frontmatter の target_date）を変更または空にする。 */

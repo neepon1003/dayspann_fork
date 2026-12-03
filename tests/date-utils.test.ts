@@ -86,6 +86,11 @@ import {
   replaceRecordBody,
 } from "../src/record-edit";
 import { planCardActions } from "../src/card-actions";
+import {
+  IRREGULAR_ROUTINE_VALUE,
+  nextRoutineStateOnEnabledChange,
+  nextRoutineStateOnTypeChange,
+} from "../src/routine-modal-patch";
 import "./smooth-refresh.test";
 import { buildDuePill } from "../src/due-pill";
 import {
@@ -146,6 +151,7 @@ import {
 } from "../src/habit-record";
 import {
   habitTargetProgress,
+  isHabitPlannedOn,
   isHabitScheduled,
   nextHabitScheduledDate,
   plannedDateKeysInWeek,
@@ -3146,4 +3152,47 @@ test("assignTaskChuteSlotOverrideは今日のslotOverridesに今の枠を書き�
   assert.equal(ok, true);
   assert.equal(invalidatedDate, "2026-11-26");
   assert.equal((savedState as { slotOverrides?: Record<string, string> } | null)?.slotOverrides?.["tc-task-abc"], "15:00-18:00");
+});
+
+test("不定期ルーチンはisRoutine=falseでスケジュールnoneになり、target_dateで今日予定とヒートマップ予定枠を判定する", () => {
+  assert.deepEqual(readHabitSchedule({ isRoutine: false, routine_type: "daily" }), { kind: "none" });
+  assert.deepEqual(readHabitSchedule({ isRoutine: "false", routine_type: "weekly", routine_weekdays: [1] }), {
+    kind: "none",
+  });
+  assert.deepEqual(readHabitSchedule({ routine_enabled: "false", routine_type: "daily" }), { kind: "none" });
+
+  const irregular = { kind: "none" as const };
+  assert.equal(isHabitPlannedOn(irregular, "2026-12-03", "2026-12-03"), true);
+  assert.equal(isHabitPlannedOn(irregular, "2026-12-04", "2026-12-03"), false);
+  assert.equal(isHabitPlannedOn(irregular, "2026-12-03", ""), false);
+
+  assert.equal(habitScheduledTodayStatus(irregular, "2026-12-03", false, "2026-12-03"), false);
+  assert.equal(habitScheduledTodayStatus(irregular, "2026-12-03", true, "2026-12-03"), true);
+  assert.equal(habitScheduledTodayStatus(irregular, "2026-12-03", false, "2026-12-10"), null);
+  assert.equal(habitScheduledTodayStatus(irregular, "2026-12-03", false, ""), null);
+});
+
+test("ルーチン設定モーダルで「不定期」を選ぶと有効チェックが外れ、定期タイプに戻すと再び有効になる", () => {
+  assert.deepEqual(nextRoutineStateOnTypeChange(IRREGULAR_ROUTINE_VALUE, "weekly"), {
+    selectedType: IRREGULAR_ROUTINE_VALUE,
+    enabled: false,
+    lastRegularType: "weekly",
+  });
+  assert.deepEqual(nextRoutineStateOnTypeChange("monthly", "weekly"), {
+    selectedType: "monthly",
+    enabled: true,
+    lastRegularType: "monthly",
+  });
+  // 不定期のまま有効を手動でオンにしたら直前の定期タイプへ戻る
+  assert.deepEqual(nextRoutineStateOnEnabledChange(IRREGULAR_ROUTINE_VALUE, true, "weekly"), {
+    selectedType: "weekly",
+    enabled: true,
+    lastRegularType: "weekly",
+  });
+  // 定期タイプで有効を手動でオフにしたときは、元のタイプを保持する
+  assert.deepEqual(nextRoutineStateOnEnabledChange("weekly", false, "weekly"), {
+    selectedType: "weekly",
+    enabled: false,
+    lastRegularType: "weekly",
+  });
 });

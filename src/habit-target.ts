@@ -311,7 +311,8 @@ function withScheduleBounds<T extends Exclude<HabitSchedule, { kind: "none" }>>(
  * routine_interval・routine_start・routine_end も合わせて読む（TaskChute Plus 本体と同じ判定にする）。
  */
 export function readHabitSchedule(data: Record<string, unknown> | undefined): HabitSchedule {
-  if (data?.routine_enabled === false) return { kind: "none" };
+  if (data?.routine_enabled === false || data?.routine_enabled === "false") return { kind: "none" };
+  if (data?.isRoutine === false || data?.isRoutine === "false") return { kind: "none" };
   const interval = readRoutineInterval(data?.routine_interval);
   const start = readDateKey(data?.routine_start) || undefined;
   const end = readDateKey(data?.routine_end) || undefined;
@@ -452,15 +453,31 @@ export function summarizeHabitTargets(statuses: Array<boolean | null>): { met: n
 }
 
 /**
+ * その日が習慣の予定日か（ヒートマップの予定枠に使う）。
+ * 定期ルーチンはルーチン設定（isHabitScheduled）、不定期ルーチン（kind === "none"）は target_date の一致で判定する。
+ */
+export function isHabitPlannedOn(
+  schedule: HabitSchedule,
+  dateKey: string,
+  targetDate?: string
+): boolean {
+  if (schedule.kind === "none") {
+    return Boolean(targetDate && parseDateKey(targetDate) && targetDate === dateKey);
+  }
+  return isHabitScheduled(schedule, dateKey);
+}
+
+/**
  * 今日が予定日なら、今日やったかどうかを返す。予定日でなければ null。
- * 予定日の決め方は、ヒートマップの枠（isHabitScheduled）と同じ。
+ * 定期ルーチンはルーチン設定、不定期ルーチン（kind === "none"）は target_date が今日かで判定する。
  */
 export function habitScheduledTodayStatus(
   schedule: HabitSchedule,
   todayKey: string,
-  doneToday: boolean
+  doneToday: boolean,
+  targetDate?: string
 ): boolean | null {
-  if (!isHabitScheduled(schedule, todayKey)) return null;
+  if (!isHabitPlannedOn(schedule, todayKey, targetDate)) return null;
   return doneToday;
 }
 

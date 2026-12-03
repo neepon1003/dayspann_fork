@@ -2,6 +2,7 @@ import {
   App,
   ExtraButtonComponent,
   FuzzySuggestModal,
+  Menu,
   Modal,
   Notice,
   Platform,
@@ -305,7 +306,8 @@ export class DayspannEntryModal extends Modal {
   private errorEl?: HTMLElement;
   private nameInput?: HTMLInputElement;
   private nextActionInput?: HTMLInputElement;
-  private categoryDatalist?: HTMLDataListElement;
+  private categoryInput?: HTMLInputElement;
+  private categoryPickerButton?: ExtraButtonComponent;
 
   constructor(
     app: App,
@@ -360,14 +362,21 @@ export class DayspannEntryModal extends Modal {
       .setName(this.t("modal.category"))
       .setDesc(this.t("modal.categoryDesc"))
       .addText((text) => {
+        this.categoryInput = text.inputEl;
         text.setValue(this.draft.category ?? "").onChange((value) => {
           this.draft.category = value;
         });
-        const listId = "dayspann-category-suggestions";
-        this.categoryDatalist = contentEl.createEl("datalist", { attr: { id: listId } });
-        this.refreshCategorySuggestions();
-        text.inputEl.setAttribute("list", listId);
+      })
+      .addExtraButton((button) => {
+        this.categoryPickerButton = button;
+        button
+          .setIcon("chevron-down")
+          .setTooltip(this.t("modal.category"))
+          .onClick(() => {
+            this.openCategoryPickerMenu(button.extraSettingsEl);
+          });
       });
+    this.refreshCategorySuggestions();
 
     new Setting(contentEl)
       .setName(this.t("modal.nextAction"))
@@ -521,14 +530,49 @@ export class DayspannEntryModal extends Modal {
     this.refreshCategorySuggestions();
   }
 
-  /** 現在の種類（project / habit）で使われている分類を候補リストに反映する。 */
+  /** 現在の種類（project / habit）で分類候補があるかに合わせて ▼ ボタンの状態を更新する。 */
   private refreshCategorySuggestions(): void {
-    if (!this.categoryDatalist) return;
-    this.categoryDatalist.empty();
+    if (!this.categoryPickerButton) return;
     const targetType = this.draft.type ?? DEFAULT_RECORD_TYPE;
-    for (const name of this.categorySuggestionsFor(targetType)) {
-      this.categoryDatalist.createEl("option", { attr: { value: name } });
+    const hasChoices = this.categorySuggestionsFor(targetType).length > 0 || Boolean(this.draft.category?.trim());
+    this.categoryPickerButton.setDisabled(!hasChoices);
+  }
+
+  /** 分類候補を全件出すメニュー。入力欄に文字が入っていても絞り込まず、すべての候補から選べる。 */
+  private openCategoryPickerMenu(anchorEl: HTMLElement): void {
+    const targetType = this.draft.type ?? DEFAULT_RECORD_TYPE;
+    const suggestions = this.categorySuggestionsFor(targetType);
+    const current = readCategory(this.draft.category);
+    if (!suggestions.length && !current) return;
+
+    const menu = new Menu();
+    for (const name of suggestions) {
+      menu.addItem((item) =>
+        item
+          .setTitle(name)
+          .setIcon(current === name ? "check" : "tag")
+          .onClick(() => {
+            this.draft.category = name;
+            if (this.categoryInput) this.categoryInput.value = name;
+            this.refreshCategorySuggestions();
+          })
+      );
     }
+    if (current) {
+      if (suggestions.length) menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle(this.t("category.clear"))
+          .setIcon("x")
+          .onClick(() => {
+            this.draft.category = "";
+            if (this.categoryInput) this.categoryInput.value = "";
+            this.refreshCategorySuggestions();
+          })
+      );
+    }
+    const rect = anchorEl.getBoundingClientRect();
+    menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
   }
 
   /** 習慣の編集では、名前と次の一手を分けて欄に出す。初期値「プロジェクトノート作成」は空にする。 */
